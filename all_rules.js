@@ -2,7 +2,7 @@
 //
 // Clash Verge Rev (Version ≥ 17.2) & Mihomo-Party (Version ≥ 1.5.10) @ Flclash (0.08.6)
 //
-// 最后更新时间: 2025-07-10 13:30
+// 最后更新时间: 2026-08-16 13:30
 
 // 规则集通用配置
 const ruleProviderCommon = {
@@ -88,13 +88,6 @@ function main(config) {
   // 规则组
   const customRules = [
     "DOMAIN-SUFFIX,api.ai-wave.org,Ai-Wave", 
-    "DOMAIN-SUFFIX,linux.do,Linux Do",
-    "DOMAIN-SUFFIX,cursor.com,Cursor",
-    "DOMAIN-SUFFIX,cursor.sh,Cursor",
-    "DOMAIN-SUFFIX,cursor-cdn.com,Cursor",
-    "DOMAIN-SUFFIX,cursorapi.com,Cursor",
-    "DOMAIN-SUFFIX,augmentcode.com,Augment",
-    "DOMAIN-SUFFIX,augment.caicode.org,Augment",
     //"DOMAIN-SUFFIX,bitbrowser.cn,漏网之鱼",
     //"DOMAIN-SUFFIX,bitbrowser.com,漏网之鱼",
     "IP-CIDR,183.230.113.152/32,REJECT",
@@ -370,7 +363,7 @@ const countryRegions = [
 	{ code: "RU", name: "俄罗斯", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/ru.svg", regex: /(俄罗斯|RU|Russia|🇷🇺)/i },
 	{ code: "IN", name: "印度", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/in.svg", regex: /^(?!.*(CN_d|Singapore|Argentina|Intel|Inc|ing|link|business|hinet|internet|印度尼西亚|main)).*(印度|India|🇮🇳)/i }, 
 	{ code: "BR", name: "巴西", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/br.svg", regex: /(巴西|BR|Brazil|🇧🇷)/i },
-	{ code: "IT", name: "意大利", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/it.svg", regex: /^(?!.*(mitce|reality|digital|leiting|limited|it7|territories)).*(意大利|IT|Italy|🇮🇹)/i },
+	{ code: "IT", name: "意大利", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/it.svg", regex: /^(?!.*(mitce|reality|digital|leiting|limited|it7|territories|dmit)).*(意大利|IT|Italy|🇮🇹)/i },
 	{ code: "CH", name: "瑞士", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/ch.svg", regex: /^(?!.*(incheon|chunghwa|tech|psychz|channel|seychelles|chuncheon)).*(瑞士|Switzerland)/i },
 	{ code: "SE", name: "瑞典", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/se.svg", regex: /^(?!.*(sel2|sea1|server|selfhost|neonpulse|base|seoul|seychelles)).*(瑞典|SE|Sweden|🇸🇪)/i },
 	{ code: "NO", name: "挪威", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/no.svg", regex: /^(?!.*(none|node|annoy|cf_no1|technolog)).*(挪威|Norway|🇳🇴)/i },
@@ -424,12 +417,6 @@ function getTestUrlForGroup(groupName) {
     return "http://google.com/";
   case "Microsoft":
     return "http://msn.com/";
-  case "Linux Do":
-    return "https://linux.do/";
-  case "Cursor":
-    return "https://api2.cursor.sh/";
-  case "Augment":
-    return "https://www.augmentcode.com/";
   default:
     return "http://www.gstatic.com/generate_204";
   }
@@ -439,8 +426,6 @@ function getIconForGroup(groupName) {
   switch (groupName) {
   case "Ai-Wave":
     return "https://fastly.jsdelivr.net/gh/yusnake/Rules@main/ai-wave.png";
-  case "Linux Do":
-    return "https://linux.do/uploads/default/original/3X/9/d/9dd49731091ce8656e94433a26a3ef36062b3994.png";
   case "Steam":
     return "https://fastly.jsdelivr.net/gh/Orz-3/mini@master/Color/Steam.png";
   case "Telegram":
@@ -465,10 +450,6 @@ function getIconForGroup(groupName) {
     return "https://fastly.jsdelivr.net/gh/shindgewongxj/WHATSINStash@master/icon/microsoft.png";
   case "OneDrive":
     return "https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/OneDrive.png";
-  case "Cursor":
-    return "https://fastly.jsdelivr.net/gh/yusnake/Rules@main/icons8-cursor-ai-240.svg";
-  case "Augment":
-    return "https://fastly.jsdelivr.net/gh/yusnake/Rules@main/augment.png";
   case "漏网之鱼":
     return "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/fish.svg";
   case "广告拦截":
@@ -580,7 +561,7 @@ function overwriteProxyGroups(params) {
       hidden: true,
     };
   }
-  const app_groups = ["Telegram",  "YouTube",  "ChatGPT",  "Claude",  "Google",  "X.com", "Github", "Linux Do", "Ai-Wave", "Microsoft",  "OneDrive",  "Apple",  "Cursor",  "Augment",];
+  const app_groups = ["Telegram",  "YouTube",  "ChatGPT",  "Claude",  "Google",  "X.com", "Github", "Ai-Wave", "Microsoft",  "OneDrive",  "Apple",];
   
   const proxyName = "Proxy";
 
