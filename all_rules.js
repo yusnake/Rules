@@ -1,734 +1,642 @@
 // 参考 Verge Rev 示例 Script 配置
 //
-// Clash Verge Rev (Version ≥ 17.2) & Mihomo-Party (Version ≥ 1.5.10) @ Flclash (0.08.6)
-//
-// 最后更新时间: 2026-08-16 13:30
+// 适用客户端: Clash Verge Rev (≥ 1.7.2) / Mihomo Party (≥ 1.5.10) / FlClash (≥ 0.8.6)
+// 最后更新时间: 2026-12-14
+
+// 统一资源加速前缀（如某镜像波动，仅修改此处即可全局切换）
+// 备选 CDN: "https://jsd.onmicrosoft.cn/gh" | "https://fastly.jsdelivr.net/gh"
+const CDN_PREFIX = "https://cdn.jsdmirror.com/gh";
+// 官方直链托管（实测 55/55 图标直连无 421）；备选: `${CDN_PREFIX}/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons`
+const ICON_BASE = "https://www.clashverge.dev/assets/icons";
+
+const PROXY_NAME = "Proxy";
+const DEFAULT_TEST_URL = "https://www.gstatic.com/generate_204";
 
 // 规则集通用配置
 const ruleProviderCommon = {
+  type: "http",
+  interval: 86400,
 };
 
-// 策略组通用配置
+// 测速 / 负载均衡策略组通用配置（默认开启 lazy，避免大量隐藏组在后台盲测触发风控）
 const groupBaseOption = {
-  "interval": 300,
-  "url": "https://www.gstatic.com/generate_204",
+  interval: 300,
+  timeout: 3000,
+  url: DEFAULT_TEST_URL,
+  lazy: true,
   "max-failed-times": 3,
 };
 
 // 程序入口
 function main(config) {
-  const proxyCount = config?.proxies?.length ?? 0;
-  const proxyProviderCount =
-    typeof config?.["proxy-providers"] === "object" ? Object.keys(config["proxy-providers"]).length : 0;
-  if (proxyCount === 0 && proxyProviderCount === 0) {
+  const rawProxies = Array.isArray(config?.proxies) ? config.proxies : [];
+  const proxyProviders =
+    config?.["proxy-providers"] && typeof config["proxy-providers"] === "object"
+      ? Object.keys(config["proxy-providers"])
+      : [];
+
+  if (rawProxies.length === 0 && proxyProviders.length === 0) {
     throw new Error("配置文件中未找到任何代理");
   }
 
-  // 覆盖通用配置
-  config["mixed-port"] = "7890";
+  // 覆盖通用配置（保持严格类型，避免覆盖客户端已设端口）
+  config["mixed-port"] = Number(config["mixed-port"]) || 7890;
   config["tcp-concurrent"] = true;
   config["allow-lan"] = true;
-  config["ipv6"] = true;
+  config["ipv6"] = false; // 与 dns.ipv6 保持一致；如需 IPv6 可两处同改为 true
   config["log-level"] = "info";
-  config["unified-delay"] = "true";
+  config["unified-delay"] = true;
   config["find-process-mode"] = "strict";
   config["global-client-fingerprint"] = "chrome";
 
-  // 覆盖 dns 配置
+  // 覆盖 DNS 配置（国内 DoH + 纯 IP 海外 DoH Fallback，防止污染与循环解析）
   config["dns"] = {
-    "enable": true,
-    "listen": "0.0.0.0:1053",
-    "ipv6": false,
+    enable: true,
+    listen: "0.0.0.0:1053",
+    ipv6: false,
     "enhanced-mode": "fake-ip",
     "fake-ip-range": "198.18.0.1/16",
-    "fake-ip-filter": ["*", "+.lan", "+.local", "+.direct", "+.msftconnecttest.com", "+.msftncsi.com"],
+    "fake-ip-filter": [
+      "*",
+      "+.lan",
+      "+.local",
+      "+.direct",
+      "+.msftconnecttest.com",
+      "+.msftncsi.com",
+      "time.*.com",
+      "ntp.*.com",
+    ],
     "default-nameserver": ["223.5.5.5", "119.29.29.29"],
-    "nameserver": ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"],
-    "proxy-server-nameserver": ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"]
+    nameserver: ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"],
+    "proxy-server-nameserver": ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"],
+    fallback: ["https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"],
+    "fallback-filter": {
+      geoip: true,
+      "geoip-code": "CN",
+      ipcidr: ["240.0.0.0/4"],
+    },
   };
 
-  // 覆盖 geodata 配置
+  // 覆盖 GeoData 配置
   config["geodata-mode"] = true;
   config["geox-url"] = {
-    "geoip": "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.dat",
-    "geosite": "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat",
-    "mmdb": "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/country.mmdb",
-    "asn": "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/GeoLite2-ASN.mmdb"
+    geoip: `${CDN_PREFIX}/MetaCubeX/meta-rules-dat@release/geoip.dat`,
+    geosite: `${CDN_PREFIX}/MetaCubeX/meta-rules-dat@release/geosite.dat`,
+    mmdb: `${CDN_PREFIX}/MetaCubeX/meta-rules-dat@release/country.mmdb`,
+    asn: `${CDN_PREFIX}/MetaCubeX/meta-rules-dat@release/GeoLite2-ASN.mmdb`,
   };
 
-  // 覆盖 sniffer 配置
+  // 覆盖域名嗅探配置
   config["sniffer"] = {
-    "enable": true,
+    enable: true,
     "parse-pure-ip": true,
-    "sniff": {
-      "TLS": {
-        "ports": ["443", "8443"]
+    sniff: {
+      TLS: {
+        ports: [443, 8443],
       },
-      "HTTP": {
-        "ports": ["80", "8080-8880"],
-        "override-destination": true
+      HTTP: {
+        ports: [80, "8080-8880"],
+        "override-destination": true,
       },
-      "QUIC": {
-        "ports": ["443", "8443"]
-      }
-    }
+      QUIC: {
+        ports: [443, 8443],
+      },
+    },
   };
 
-  // 覆盖 tun 配置
+  // 覆盖 TUN 配置
   config["tun"] = {
-    "enable": true,
-    "stack": "mixed",
+    enable: true,
+    stack: "mixed",
     "dns-hijack": ["any:53"],
     "auto-route": true,
-    "auto-detect-interface": true
+    "auto-detect-interface": true,
   };
 
-  overwriteProxyGroups(config);
+  // 重写策略组
+  overwriteProxyGroups(config, rawProxies, proxyProviders);
 
-  // 规则组
+  // 自定义规则（IP-CIDR 必须带 no-resolve，避免触发全量域名提前做本地 DNS 解析）
   const customRules = [
-    "DOMAIN-SUFFIX,api.ai-wave.org,Ai-Wave", 
     //"DOMAIN-SUFFIX,bitbrowser.cn,漏网之鱼",
     //"DOMAIN-SUFFIX,bitbrowser.com,漏网之鱼",
-    "IP-CIDR,183.230.113.152/32,REJECT",
-    "IP-CIDR,1.12.12.12/32,Proxy"
+    "IP-CIDR,183.230.113.152/32,REJECT,no-resolve",
+    `IP-CIDR,1.12.12.12/32,${PROXY_NAME},no-resolve`,
   ];
 
-   // 规则组
+  // 分流规则（严格按优先级：内网/直连应用 -> 自定义 -> 广告拦截 -> 应用/Apple分流 -> 国内域名 -> 国内IP -> 兜底）
   const rules = [
-		...customRules,
-		//"RULE-SET,steam,Steam",
-		"RULE-SET,telegram,Telegram,no-resolve",
-		"RULE-SET,openai,ChatGPT",
-		"RULE-SET,claude,Claude",
-		"RULE-SET,github,Github",
-		"RULE-SET,twitter,X.com",
-		//"RULE-SET,spotify,Spotify",
-		"RULE-SET,youtube,YouTube",
-		"RULE-SET,google,Google",
-		"RULE-SET,googleFCM,Google",
-		"RULE-SET,onedrive,OneDrive",
-		"RULE-SET,microsoft,Microsoft",
-		"GEOIP,CN,DIRECT,no-resolve",
-		"GEOIP,LAN,DIRECT,no-resolve",
-		"GEOSITE,geolocation-cn,DIRECT",
-		"RULE-SET,direct,DIRECT",
-		"RULE-SET,cncidr,DIRECT",
-		"RULE-SET,private,DIRECT",
-		"RULE-SET,lancidr,DIRECT",
-		"RULE-SET,applications,DIRECT",
-		"RULE-SET,apple,Apple",
-		"RULE-SET,icloud,Apple",
-		"RULE-SET,reject,广告拦截",
-		"RULE-SET,AD,广告拦截",
-		"RULE-SET,EasyList,广告拦截",
-		"RULE-SET,EasyListChina,广告拦截",
-		"RULE-SET,EasyPrivacy,广告拦截",
-		"RULE-SET,ProgramAD,广告拦截",
-		// "RULE-SET,greatfire," + proxyName,
-		// "RULE-SET,gfw," + proxyName,
-		// "RULE-SET,proxy," + proxyName,
-		// "RULE-SET,tld-not-cn," + proxyName,
-		"MATCH,漏网之鱼",
-	];
+    // 1. 局域网与本地应用直连
+    "RULE-SET,private,DIRECT",
+    "RULE-SET,applications,DIRECT",
+    "GEOIP,LAN,DIRECT,no-resolve",
+    "RULE-SET,lancidr,DIRECT,no-resolve",
 
-  // 覆盖规则提供者
-	const ruleProviders = {
-		steam: {
-			type: "http",
-			behavior: "classical",
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/Steam/Steam.yaml",
-			path: "./ruleset/steam.yaml",
-			interval: 86400,
-		},
-		microsoft: {
-			type: "http",
-			behavior: "classical",
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/Microsoft/Microsoft.yaml",
-			path: "./ruleset/Microsoft.yaml",
-			interval: 86400,
-		},
-		onedrive:{
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/OneDrive/OneDrive.yaml",
-			path: "./ruleset/OneDrive.yaml",
-			behavior: "classical",
-			interval: 86400,
-			type: "http"
-		},
-		reject: {
-			type: "http",
-			behavior: "domain",
-			url: "https://cdn.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/reject.txt",
-			path: "./ruleset/reject.yaml",
-			interval: 86400,
-		},
-		icloud: {
-			type: "http",
-			behavior: "classical",
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/iCloud/iCloud.yaml",
-			path: "./ruleset/icloud.yaml",
-			interval: 86400,
-		},
-		apple: {
-			type: "http",
-			behavior: "classical",
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/Apple/Apple_Classical.yaml",
-			path: "./ruleset/apple.yaml",
-			interval: 86400,
-		},
-		google: {
-			type: "http",
-			behavior: "classical",
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/Google/Google.yaml",
-			path: "./ruleset/google.yaml",
-			interval: 86400,
-		},
-		googleFCM: {
-			type: "http",
-			behavior: "classical",
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/GoogleFCM/GoogleFCM.yaml",
-			path: "./ruleset/GoogleFCM.yaml",
-			interval: 86400,
-		},
-		youtube: {
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/YouTube/YouTube.yaml",
-			path: "./ruleset/YouTube.yaml",
-			behavior: "classical",
-			interval: 86400,
-			type: "http"
-		},
-		proxy: {
-			type: "http",
-			behavior: "classical",
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/Proxy/Proxy_Classical.yaml",
-			path: "./ruleset/Proxy_Classical.yaml",
-			interval: 86400,
-		},
-		openai: {
-			type: "http",
-			behavior: "classical",
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/OpenAI/OpenAI.yaml",
-			path: "./ruleset/custom/openai.yaml",
-			interval: 86400,
-		},
-		claude: {
-			type: "http",
-			behavior: "classical",
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/Claude/Claude.yaml",
-			path: "./ruleset/custom/Claude.yaml",
-			interval: 86400,
-		},
-    		github: {
-			type: "http",
-			behavior: "classical",
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/GitHub/GitHub.yaml",
-			path: "./ruleset/custom/GitHub.yaml",
-			interval: 86400,
-		},
-		spotify: {
-			type: "http",
-			behavior: "classical",
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/Spotify/Spotify.yaml",
-			path: "./ruleset/custom/Spotify.yaml",
-			interval: 86400,
-		},
-		telegram: {
-			type: "http",
-			behavior: "classical",
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/Telegram/Telegram.yaml",
-			path: "./ruleset/custom/telegram.yaml",
-			interval: 86400,
-		},
-		twitter: {
-			type: "http",
-			behavior: "classical",
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/Twitter/Twitter.yaml",
-			path: "./ruleset/custom/Twitter.yaml",
-			interval: 86400,
-		},
-		direct: {
-			type: "http",
-			behavior: "domain",
-			url: "https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/Direct/Direct.yaml",
-			path: "./ruleset/direct.yaml",
-			interval: 86400,
-		},
-		private: {
-			type: "http",
-			behavior: "domain",
-			url: "https://cdn.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/private.txt",
-			path: "./ruleset/private.yaml",
-			interval: 86400,
-		},
-		gfw: {
-			type: "http",
-			behavior: "domain",
-			url: "https://cdn.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/gfw.txt",
-			path: "./ruleset/gfw.yaml",
-			interval: 86400,
-		},
-		greatfire: {
-			type: "http",
-			behavior: "domain",
-			url: "https://cdn.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/greatfire.txt",
-			path: "./ruleset/greatfire.yaml",
-			interval: 86400,
-		},
-		"tld-not-cn": {
-			type: "http",
-			behavior: "domain",
-			url: "https://cdn.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/tld-not-cn.txt",
-			path: "./ruleset/tld-not-cn.yaml",
-			interval: 86400,
-		},
-		cncidr: {
-			type: "http",
-			behavior: "ipcidr",
-			url: "https://cdn.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/cncidr.txt",
-			path: "./ruleset/cncidr.yaml",
-			interval: 86400,
-		},
-		lancidr: {
-			type: "http",
-			behavior: "ipcidr",
-			url: "https://cdn.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/lancidr.txt",
-			path: "./ruleset/lancidr.yaml",
-			interval: 86400,
-		},
-		applications: {
-			type: "http",
-			behavior: "classical",
-			url: "https://cdn.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/applications.txt",
-			path: "./ruleset/applications.yaml",
-			interval: 86400,
-		},
-		AD: {
-		  type: "http",
-		  behavior: "domain",
-		  url: "https://raw.githubusercontent.com/earoftoast/clash-rules/main/AD.yaml",
-		  path: "./rules/AD.yaml",
-		  interval: 86400,
-		},
-		EasyList: {
-		  type: "http",
-		  behavior: "domain",
-		  url: "https://raw.githubusercontent.com/earoftoast/clash-rules/main/EasyList.yaml",
-		  path: "./rules/EasyList.yaml",
-		  interval: 86400,
-		},
-		EasyListChina: {
-		  type: "http",
-		  behavior: "domain",
-		  url: "https://raw.githubusercontent.com/earoftoast/clash-rules/main/EasyListChina.yaml",
-		  path: "./rules/EasyListChina.yaml",
-		  interval: 86400,
-		},
-		EasyPrivacy: {
-		  type: "http",
-		  behavior: "domain",
-		  url: "https://raw.githubusercontent.com/earoftoast/clash-rules/main/EasyPrivacy.yaml",
-		  path: "./rules/EasyPrivacy.yaml",
-		  interval: 86400,
-		},
-		ProgramAD: {
-		  type: "http",
-		  behavior: "domain",
-		  url: "https://raw.githubusercontent.com/earoftoast/clash-rules/main/ProgramAD.yaml",
-		  path: "./rules/ProgramAD.yaml",
-		  interval: 86400,
-		}
-	};
+    // 2. 自定义规则
+    ...customRules,
 
-	config["rule-providers"] = ruleProviders;
-	config["rules"] = rules;
+    // 3. 广告拦截（置于国内直连规则之前，防止国内广告被提前放行）
+    "RULE-SET,reject,广告拦截",
+    "RULE-SET,AD,广告拦截",
+    "RULE-SET,EasyList,广告拦截",
+    "RULE-SET,EasyListChina,广告拦截",
+    "RULE-SET,EasyPrivacy,广告拦截",
+    "RULE-SET,ProgramAD,广告拦截",
 
-  // 返回修改后的配置
+    // 4. 常用海外服务与 Apple 分流（置于国内直连之前，防止被 CN 规则截胡）
+    "RULE-SET,telegram,Telegram,no-resolve",
+    "RULE-SET,openai,ChatGPT",
+    "RULE-SET,claude,Claude",
+    "RULE-SET,github,Github",
+    "RULE-SET,twitter,X.com",
+    "RULE-SET,youtube,YouTube",
+    "RULE-SET,google,Google",
+    "RULE-SET,googleFCM,Google",
+    "RULE-SET,onedrive,OneDrive",
+    "RULE-SET,microsoft,Microsoft",
+    "RULE-SET,apple,Apple",
+    "RULE-SET,icloud,Apple",
+
+    // 5. 国内域名直连
+    "GEOSITE,geolocation-cn,DIRECT",
+    "RULE-SET,direct,DIRECT",
+
+    // 6. 国内 IP 兜底直连（置于全部域名规则之后，确保未收录的冷门国内站点也能直连）
+    "RULE-SET,cncidr,DIRECT",
+    "GEOIP,CN,DIRECT",
+
+    // 7. 兜底规则
+    "MATCH,漏网之鱼",
+  ];
+
+  // 规则集提供者（已移除未引用的冗余规则集，并修正 direct 的 behavior 为 classical）
+  const ruleProviders = {
+    microsoft: {
+      ...ruleProviderCommon,
+      behavior: "classical",
+      url: `${CDN_PREFIX}/blackmatrix7/ios_rule_script@master/rule/Clash/Microsoft/Microsoft.yaml`,
+      path: "./ruleset/Microsoft.yaml",
+    },
+    onedrive: {
+      ...ruleProviderCommon,
+      behavior: "classical",
+      url: `${CDN_PREFIX}/blackmatrix7/ios_rule_script@master/rule/Clash/OneDrive/OneDrive.yaml`,
+      path: "./ruleset/OneDrive.yaml",
+    },
+    reject: {
+      ...ruleProviderCommon,
+      behavior: "domain",
+      url: `${CDN_PREFIX}/Loyalsoldier/clash-rules@release/reject.txt`,
+      path: "./ruleset/reject.yaml",
+    },
+    icloud: {
+      ...ruleProviderCommon,
+      behavior: "classical",
+      url: `${CDN_PREFIX}/blackmatrix7/ios_rule_script@master/rule/Clash/iCloud/iCloud.yaml`,
+      path: "./ruleset/icloud.yaml",
+    },
+    apple: {
+      ...ruleProviderCommon,
+      behavior: "classical",
+      url: `${CDN_PREFIX}/blackmatrix7/ios_rule_script@master/rule/Clash/Apple/Apple_Classical.yaml`,
+      path: "./ruleset/apple.yaml",
+    },
+    google: {
+      ...ruleProviderCommon,
+      behavior: "classical",
+      url: `${CDN_PREFIX}/blackmatrix7/ios_rule_script@master/rule/Clash/Google/Google.yaml`,
+      path: "./ruleset/google.yaml",
+    },
+    googleFCM: {
+      ...ruleProviderCommon,
+      behavior: "classical",
+      url: `${CDN_PREFIX}/blackmatrix7/ios_rule_script@master/rule/Clash/GoogleFCM/GoogleFCM.yaml`,
+      path: "./ruleset/GoogleFCM.yaml",
+    },
+    youtube: {
+      ...ruleProviderCommon,
+      behavior: "classical",
+      url: `${CDN_PREFIX}/blackmatrix7/ios_rule_script@master/rule/Clash/YouTube/YouTube.yaml`,
+      path: "./ruleset/YouTube.yaml",
+    },
+    openai: {
+      ...ruleProviderCommon,
+      behavior: "classical",
+      url: `${CDN_PREFIX}/blackmatrix7/ios_rule_script@master/rule/Clash/OpenAI/OpenAI.yaml`,
+      path: "./ruleset/custom/openai.yaml",
+    },
+    claude: {
+      ...ruleProviderCommon,
+      behavior: "classical",
+      url: `${CDN_PREFIX}/blackmatrix7/ios_rule_script@master/rule/Clash/Claude/Claude.yaml`,
+      path: "./ruleset/custom/Claude.yaml",
+    },
+    github: {
+      ...ruleProviderCommon,
+      behavior: "classical",
+      url: `${CDN_PREFIX}/blackmatrix7/ios_rule_script@master/rule/Clash/GitHub/GitHub.yaml`,
+      path: "./ruleset/custom/GitHub.yaml",
+    },
+    telegram: {
+      ...ruleProviderCommon,
+      behavior: "classical",
+      url: `${CDN_PREFIX}/blackmatrix7/ios_rule_script@master/rule/Clash/Telegram/Telegram.yaml`,
+      path: "./ruleset/custom/telegram.yaml",
+    },
+    twitter: {
+      ...ruleProviderCommon,
+      behavior: "classical",
+      url: `${CDN_PREFIX}/blackmatrix7/ios_rule_script@master/rule/Clash/Twitter/Twitter.yaml`,
+      path: "./ruleset/custom/Twitter.yaml",
+    },
+    direct: {
+      ...ruleProviderCommon,
+      behavior: "classical",
+      url: `${CDN_PREFIX}/blackmatrix7/ios_rule_script@master/rule/Clash/Direct/Direct.yaml`,
+      path: "./ruleset/direct.yaml",
+    },
+    private: {
+      ...ruleProviderCommon,
+      behavior: "domain",
+      url: `${CDN_PREFIX}/Loyalsoldier/clash-rules@release/private.txt`,
+      path: "./ruleset/private.yaml",
+    },
+    cncidr: {
+      ...ruleProviderCommon,
+      behavior: "ipcidr",
+      url: `${CDN_PREFIX}/Loyalsoldier/clash-rules@release/cncidr.txt`,
+      path: "./ruleset/cncidr.yaml",
+    },
+    lancidr: {
+      ...ruleProviderCommon,
+      behavior: "ipcidr",
+      url: `${CDN_PREFIX}/Loyalsoldier/clash-rules@release/lancidr.txt`,
+      path: "./ruleset/lancidr.yaml",
+    },
+    applications: {
+      ...ruleProviderCommon,
+      behavior: "classical",
+      url: `${CDN_PREFIX}/Loyalsoldier/clash-rules@release/applications.txt`,
+      path: "./ruleset/applications.yaml",
+    },
+    AD: {
+      ...ruleProviderCommon,
+      behavior: "domain",
+      url: `${CDN_PREFIX}/earoftoast/clash-rules@main/AD.yaml`,
+      path: "./rules/AD.yaml",
+    },
+    EasyList: {
+      ...ruleProviderCommon,
+      behavior: "domain",
+      url: `${CDN_PREFIX}/earoftoast/clash-rules@main/EasyList.yaml`,
+      path: "./rules/EasyList.yaml",
+    },
+    EasyListChina: {
+      ...ruleProviderCommon,
+      behavior: "domain",
+      url: `${CDN_PREFIX}/earoftoast/clash-rules@main/EasyListChina.yaml`,
+      path: "./rules/EasyListChina.yaml",
+    },
+    EasyPrivacy: {
+      ...ruleProviderCommon,
+      behavior: "domain",
+      url: `${CDN_PREFIX}/earoftoast/clash-rules@main/EasyPrivacy.yaml`,
+      path: "./rules/EasyPrivacy.yaml",
+    },
+    ProgramAD: {
+      ...ruleProviderCommon,
+      behavior: "domain",
+      url: `${CDN_PREFIX}/earoftoast/clash-rules@main/ProgramAD.yaml`,
+      path: "./rules/ProgramAD.yaml",
+    },
+  };
+
+  config["rule-providers"] = ruleProviders;
+  config["rules"] = rules;
+
   return config;
 }
 
+// 国家/地区匹配表（按优先级顺序首次命中单桶归类；英文缩写均采用非字母边界，避免误杀协议/品牌名或漏掉 US01/HK01）
 const countryRegions = [
-	{ code: "HK", name: "香港", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/hk.svg", regex: /(香港|HK|Hong Kong|🇭🇰)(?!.*(中国|CN|China|PRC|🇨🇳))/i },
-	{ code: "TW", name: "台湾", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/tw.svg", regex: /(台湾|TW|Taiwan|🇹🇼)(?!.*(中国|CN|China|PRC|🇨🇳))(?!.*Networks)/i },  
-	{ code: "SG", name: "新加坡", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/sg.svg", regex: /(新加坡|狮城|SG|Singapore|🇸🇬)/i },
-	{ code: "JP", name: "日本", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/jp.svg", regex: /(日本|JP|Japan|东京|🇯🇵)/i },
-	{ code: "US", name: "美国", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/us.svg", regex: /^(?!.*(Plus|plus|custom)).*(美国|洛杉矶|US|USA|United States|America|🇺🇸)/i },
-	{ code: "CN", name: "中国", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/cn.svg", regex: /^(?!.*(美国|洛杉矶|US|USA|新加坡|狮城|SG|日本|JP|韩国|KR|台湾|HK|香港|TW|CN_d)).*(中国|CN|China|PRC|🇨🇳)/i },
-	{ code: "DE", name: "德国", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/de.svg", regex: /^(?!.*shadowsocks).*(德国|DE|Germany|🇩🇪)/i },
-	{ code: "KR", name: "韩国", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/kr.svg", regex: /(韩国|首尔|KR|Korea|South Korea|🇰🇷)/i },
-	{ code: "UK", name: "英国", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/gb.svg", regex: /(英国|UK|United Kingdom|Britain|Great Britain|🇬🇧)/i },
-	{ code: "CA", name: "加拿大", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/ca.svg", regex: /^(?!.*(Anycast|Datacamp)).*(加拿大|CA|Canada|🇨🇦)/i },
-	{ code: "AU", name: "澳大利亚", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/au.svg", regex: /(澳大利亚|AU|Australia|🇦🇺)/i },
-	{ code: "FR", name: "法国", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/fr.svg", regex: /^(?!.*(free|Frontier|Frankfurt)).*(法国|FR|France|🇫🇷)/i },
-	{ code: "NL", name: "荷兰", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/nl.svg", regex: /^(?!.*(only|online|MNL)).*(荷兰|Netherlands|🇳🇱)/i },
-	{ code: "RU", name: "俄罗斯", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/ru.svg", regex: /(俄罗斯|RU|Russia|🇷🇺)/i },
-	{ code: "IN", name: "印度", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/in.svg", regex: /^(?!.*(CN_d|Singapore|Argentina|Intel|Inc|ing|link|business|hinet|internet|印度尼西亚|main)).*(印度|India|🇮🇳)/i }, 
-	{ code: "BR", name: "巴西", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/br.svg", regex: /(巴西|BR|Brazil|🇧🇷)/i },
-	{ code: "IT", name: "意大利", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/it.svg", regex: /^(?!.*(mitce|reality|digital|leiting|limited|it7|territories|dmit)).*(意大利|IT|Italy|🇮🇹)/i },
-	{ code: "CH", name: "瑞士", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/ch.svg", regex: /^(?!.*(incheon|chunghwa|tech|psychz|channel|seychelles|chuncheon)).*(瑞士|Switzerland)/i },
-	{ code: "SE", name: "瑞典", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/se.svg", regex: /^(?!.*(sel2|sea1|server|selfhost|neonpulse|base|seoul|seychelles)).*(瑞典|SE|Sweden|🇸🇪)/i },
-	{ code: "NO", name: "挪威", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/no.svg", regex: /^(?!.*(none|node|annoy|cf_no1|technolog)).*(挪威|Norway|🇳🇴)/i },
-	{ code: "MY", name: "马来西亚", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/my.svg", regex: /^(?!.*(myshadow)).*(马来西亚|MY|Malaysia|🇲🇾)/i },
-	{ code: "VN", name: "越南", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/vn.svg", regex: /(越南|VN|Vietnam|🇻🇳)/i },
-	{ code: "PH", name: "菲律宾", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/ph.svg", regex: /^(?!.*(phoenix|phx)).*(菲律宾|PH|Philippines|🇵🇭)/i },
-	{ code: "TH", name: "泰国", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/th.svg", regex: /^(?!.*(GTHost|pathx)).*(泰国|TH|Thailand|🇹🇭)/i },
-	{ code: "ID", name: "印度尼西亚", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/id.svg", regex: /(印度尼西亚|Indonesia|🇮🇩)/i },
-	{ code: "AR", name: "阿根廷", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/ar.svg", regex: /^(?!.*(warp|arm|flare|star|shar|par|akihabara|bavaria)).*(阿根廷|Argentina|🇦🇷)/i },
-	{ code: "NG", name: "尼日利亚", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/ng.svg", regex: /^(?!.*(ong|ing|angeles|ang|ung)).*(尼日利亚|NG|Nigeria|🇳🇬)(?!.*(Hongkong|Singapore))/i },
-	{ code: "TR", name: "土耳其", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/tr.svg", regex: /^(?!.*(trojan|str|central)).*(土耳其|Turkey|🇹🇷)/i },
-	{ code: "ES", name: "西班牙", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/es.svg", regex: /^(?!.*(vless|angeles|vmess|seychelles|business|ies|reston)).*(西班牙|Spain|🇪🇸)/i },
-	{ code: "AT", name: "奥地利", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/at.svg", regex: /^(?!.*(Gate)).*(奥地利|Austria|🇦🇹)/i },
-	{ code: "MX", name: "墨西哥", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/mx.svg", regex: /(墨西哥|MX|Mexico|🇲🇽)/i },
-	{ code: "EE", name: "爱沙尼亚", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/ee.svg", regex: /^(?!.*(free)).*(爱沙尼亚|Estonia|🇪🇪)/i },
-	{ code: "PL", name: "波兰", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/pl.svg", regex: /(波兰|Poland|🇵🇱)/i },
-	{ code: "IR", name: "伊朗", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/ir.svg", regex: /(伊朗|Iran|🇮🇷)/i },
-	{ code: "ZA", name: "南非", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/za.svg", regex: /(南非|ZA|South Africa|🇿🇦)/i },
-	{ code: "CO", name: "哥伦比亚", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/co.svg", regex: /(哥伦比亚|Colombia|🇨🇴)/i },
-	{ code: "SA", name: "沙特阿拉伯", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/sa.svg", regex: /^(?!.*(usa|sakura)).*(沙特阿拉伯|沙特|SA|Saudi Arabia|🇸🇦)/i },
-	{ code: "CL", name: "智利", icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/flags/cl.svg", regex: /^(?!.*(cloud)).*(智利|CL|Chile|🇨🇱)/i },
+  { code: "HK", name: "香港", icon: `${ICON_BASE}/flags/hk.svg`, regex: /(香港|Hong\s?Kong|🇭🇰|(?:^|[^a-zA-Z])HK(?![a-zA-Z]))(?!.*(中国|China|PRC|🇨🇳|(?:^|[^a-zA-Z])CN(?![a-zA-Z2])))/i },
+  { code: "TW", name: "台湾", icon: `${ICON_BASE}/flags/tw.svg`, regex: /(台湾|台灣|Taiwan|🇹🇼|(?:^|[^a-zA-Z])TW(?![a-zA-Z]))(?!.*(中国|China|PRC|🇨🇳|(?:^|[^a-zA-Z])CN(?![a-zA-Z2])|Networks))/i },
+  { code: "SG", name: "新加坡", icon: `${ICON_BASE}/flags/sg.svg`, regex: /(新加坡|狮城|獅城|Singapore|🇸🇬|(?:^|[^a-zA-Z])SG(?![a-zA-Z]))/i },
+  { code: "JP", name: "日本", icon: `${ICON_BASE}/flags/jp.svg`, regex: /(日本|Japan|东京|東京|大阪|🇯🇵|(?:^|[^a-zA-Z])JP(?![a-zA-Z]))/i },
+  { code: "US", name: "美国", icon: `${ICON_BASE}/flags/us.svg`, regex: /(美国|美國|洛杉矶|圣何塞|硅谷|西雅图|纽约|United\s?States|America|🇺🇸|(?:^|[^a-zA-Z])USA?(?![a-zA-Z]))/i },
+  { code: "KR", name: "韩国", icon: `${ICON_BASE}/flags/kr.svg`, regex: /(韩国|韓國|首尔|首爾|Korea|South\s?Korea|🇰🇷|(?:^|[^a-zA-Z])KR(?![a-zA-Z]))/i },
+  { code: "UK", name: "英国", icon: `${ICON_BASE}/flags/gb.svg`, regex: /(英国|英國|伦敦|United\s?Kingdom|Britain|Great\s?Britain|🇬🇧|(?:^|[^a-zA-Z])(?:UK|GB)(?![a-zA-Z]))/i },
+  { code: "DE", name: "德国", icon: `${ICON_BASE}/flags/de.svg`, regex: /(德国|德國|法兰克福|Germany|🇩🇪|(?:^|[^a-zA-Z])DE(?![a-zA-Z]))/i },
+  { code: "CA", name: "加拿大", icon: `${ICON_BASE}/flags/ca.svg`, regex: /(加拿大|Canada|🇨🇦|(?:^|[^a-zA-Z])CA(?![a-zA-Z]))/i },
+  { code: "AU", name: "澳大利亚", icon: `${ICON_BASE}/flags/au.svg`, regex: /(澳大利亚|澳洲|Australia|🇦🇺|(?:^|[^a-zA-Z])AU(?![a-zA-Z]))/i },
+  { code: "FR", name: "法国", icon: `${ICON_BASE}/flags/fr.svg`, regex: /(法国|法國|巴黎|France|🇫🇷|(?:^|[^a-zA-Z])FR(?![a-zA-Z]))/i },
+  { code: "NL", name: "荷兰", icon: `${ICON_BASE}/flags/nl.svg`, regex: /(荷兰|荷蘭|阿姆斯特丹|Netherlands|🇳🇱|(?:^|[^a-zA-Z])NL(?![a-zA-Z]))/i },
+  { code: "RU", name: "俄罗斯", icon: `${ICON_BASE}/flags/ru.svg`, regex: /(俄罗斯|俄羅斯|莫斯科|Russia|🇷🇺|(?:^|[^a-zA-Z])RU(?![a-zA-Z]))/i },
+  { code: "IN", name: "印度", icon: `${ICON_BASE}/flags/in.svg`, regex: /(印度(?!尼西亚)|India|🇮🇳)/i },
+  { code: "BR", name: "巴西", icon: `${ICON_BASE}/flags/br.svg`, regex: /(巴西|Brazil|🇧🇷|(?:^|[^a-zA-Z])BR(?![a-zA-Z]))/i },
+  { code: "IT", name: "意大利", icon: `${ICON_BASE}/flags/it.svg`, regex: /(意大利|Italy|🇮🇹)/i },
+  { code: "CH", name: "瑞士", icon: `${ICON_BASE}/flags/ch.svg`, regex: /(瑞士|Switzerland|🇨🇭)/i },
+  { code: "SE", name: "瑞典", icon: `${ICON_BASE}/flags/se.svg`, regex: /(瑞典|Sweden|🇸🇪|(?:^|[^a-zA-Z])SE(?![a-zA-Z]))/i },
+  { code: "NO", name: "挪威", icon: `${ICON_BASE}/flags/no.svg`, regex: /(挪威|Norway|🇳🇴)/i },
+  { code: "MY", name: "马来西亚", icon: `${ICON_BASE}/flags/my.svg`, regex: /(马来西亚|馬來西亞|Malaysia|🇲🇾|(?:^|[^a-zA-Z])MY(?![a-zA-Z]))/i },
+  { code: "VN", name: "越南", icon: `${ICON_BASE}/flags/vn.svg`, regex: /(越南|Vietnam|🇻🇳|(?:^|[^a-zA-Z])VN(?![a-zA-Z]))/i },
+  { code: "PH", name: "菲律宾", icon: `${ICON_BASE}/flags/ph.svg`, regex: /(菲律宾|菲律賓|Philippines|🇵🇭|(?:^|[^a-zA-Z])PH(?![a-zA-Z]))/i },
+  { code: "TH", name: "泰国", icon: `${ICON_BASE}/flags/th.svg`, regex: /(泰国|泰國|Thailand|🇹🇭|(?:^|[^a-zA-Z])TH(?![a-zA-Z]))/i },
+  { code: "ID", name: "印度尼西亚", icon: `${ICON_BASE}/flags/id.svg`, regex: /(印度尼西亚|印尼|Indonesia|🇮🇩)/i },
+  { code: "AR", name: "阿根廷", icon: `${ICON_BASE}/flags/ar.svg`, regex: /(阿根廷|Argentina|🇦🇷)/i },
+  { code: "NG", name: "尼日利亚", icon: `${ICON_BASE}/flags/ng.svg`, regex: /(尼日利亚|Nigeria|🇳🇬|(?:^|[^a-zA-Z])NG(?![a-zA-Z]))/i },
+  { code: "TR", name: "土耳其", icon: `${ICON_BASE}/flags/tr.svg`, regex: /(土耳其|Turkey|Türkiye|🇹🇷)/i },
+  { code: "ES", name: "西班牙", icon: `${ICON_BASE}/flags/es.svg`, regex: /(西班牙|Spain|🇪🇸)/i },
+  { code: "AT", name: "奥地利", icon: `${ICON_BASE}/flags/at.svg`, regex: /(奥地利|Austria|🇦🇹)/i },
+  { code: "MX", name: "墨西哥", icon: `${ICON_BASE}/flags/mx.svg`, regex: /(墨西哥|Mexico|🇲🇽|(?:^|[^a-zA-Z])MX(?![a-zA-Z]))/i },
+  { code: "EE", name: "爱沙尼亚", icon: `${ICON_BASE}/flags/ee.svg`, regex: /(爱沙尼亚|Estonia|🇪🇪)/i },
+  { code: "PL", name: "波兰", icon: `${ICON_BASE}/flags/pl.svg`, regex: /(波兰|波蘭|Poland|🇵🇱|(?:^|[^a-zA-Z])PL(?![a-zA-Z]))/i },
+  { code: "IR", name: "伊朗", icon: `${ICON_BASE}/flags/ir.svg`, regex: /(伊朗|Iran|🇮🇷)/i },
+  { code: "ZA", name: "南非", icon: `${ICON_BASE}/flags/za.svg`, regex: /(南非|South\s?Africa|🇿🇦|(?:^|[^a-zA-Z])ZA(?![a-zA-Z]))/i },
+  { code: "CO", name: "哥伦比亚", icon: `${ICON_BASE}/flags/co.svg`, regex: /(哥伦比亚|Colombia|🇨🇴)/i },
+  { code: "SA", name: "沙特阿拉伯", icon: `${ICON_BASE}/flags/sa.svg`, regex: /(沙特阿拉伯|沙特|Saudi\s?Arabia|🇸🇦|(?:^|[^a-zA-Z])SA(?![a-zA-Z]))/i },
+  { code: "CL", name: "智利", icon: `${ICON_BASE}/flags/cl.svg`, regex: /(智利|Chile|🇨🇱|(?:^|[^a-zA-Z])CL(?![a-zA-Z]))/i },
+  // 中国节点放在末尾，避免误抢带 CN2/中国优化 字样的港台海外节点
+  { code: "CN", name: "中国", icon: `${ICON_BASE}/flags/cn.svg`, regex: /^(?!.*(CN_d|CN2)).*(中国|China|PRC|🇨🇳|(?:^|[^a-zA-Z])CN(?![a-zA-Z2]))/i },
 ];
 
+// 各策略组健康检查地址（均使用轻量 200/204 端点，避免 403/404 与风控）
 function getTestUrlForGroup(groupName) {
   switch (groupName) {
-  case "Ai-Wave":
-    return "https://api.ai-wave.org/";		  
-  case "Steam":
-    return "https://store.steampowered.com/";
-  case "YouTube":
-    return "https://www.youtube.com/";
-  case "Telegram":
-    return "https://web.telegram.org/";
-  case "X.com":
-    return "https://x.com/";
-  case "Github":
-    return "https://github.com/";
-  case "ChatGPT":
-    return "https://chat.openai.com/";
-  case "Claude":
-    return "https://www.claude.ai/";
-  case "Apple":
-    return "https://www.apple.com/";
-  case "iCloud":
-    return "https://www.icloud.com/";
-  case "Onedrive":
-    return "https://onedrive.live.com/";
-  case "Spotify":
-    return "https://www.spotify.com/";
-  case "Google":
-    return "http://google.com/";
-  case "Microsoft":
-    return "http://msn.com/";
-  default:
-    return "http://www.gstatic.com/generate_204";
+    case "Apple":
+      return "https://captive.apple.com/hotspot-detect.html";
+    case "Github":
+      return "https://github.com/favicon.ico";
+    case "ChatGPT":
+    case "Claude":
+      return "https://cp.cloudflare.com/generate_204";
+    case "Microsoft":
+    case "OneDrive":
+      return "http://www.msftconnecttest.com/connecttest.txt";
+    case "YouTube":
+    case "Telegram":
+    case "X.com":
+    case "Google":
+    default:
+      return DEFAULT_TEST_URL;
   }
-};
+}
 
+// 各策略组图标（统一轻量 SVG + 彩色深浅色通用 GitHub 图标）
 function getIconForGroup(groupName) {
   switch (groupName) {
-  case "Ai-Wave":
-    return "https://fastly.jsdelivr.net/gh/yusnake/Rules@main/ai-wave.png";
-  case "Steam":
-    return "https://fastly.jsdelivr.net/gh/Orz-3/mini@master/Color/Steam.png";
-  case "Telegram":
-    return "https://fastly.jsdelivr.net/gh/shindgewongxj/WHATSINStash@master/icon/telegram.png";
-  case "X.com":
-    return "https://fastly.jsdelivr.net/gh/shindgewongxj/WHATSINStash@master/icon/x.png";
-  case "YouTube":
-    return "https://fastly.jsdelivr.net/gh/shindgewongxj/WHATSINStash@master/icon/youtube.png";
-  case "ChatGPT":
-    return "https://fastly.jsdelivr.net/gh/shindgewongxj/WHATSINStash@master/icon/openai.png";
-  case "Claude":
-    return "https://fastly.jsdelivr.net/gh/shindgewongxj/WHATSINStash@master/icon/anthropic.png";
-  case "Github":
-    return "https://fastly.jsdelivr.net/gh/yusnake/Rules@main/icons8-github-192.svg";
-  case "Apple":
-    return "https://fastly.jsdelivr.net/gh/shindgewongxj/WHATSINStash@master/icon/apple.png";
-  case "Spotify":
-    return "https://fastly.jsdelivr.net/gh/shindgewongxj/WHATSINStash@master/icon/spotify.png";
-  case "Google":
-    return "https://fastly.jsdelivr.net/gh/shindgewongxj/WHATSINStash@master/icon/google.png";
-  case "Microsoft":
-    return "https://fastly.jsdelivr.net/gh/shindgewongxj/WHATSINStash@master/icon/microsoft.png";
-  case "OneDrive":
-    return "https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color/OneDrive.png";
-  case "漏网之鱼":
-    return "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/fish.svg";
-  case "广告拦截":
-    return "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/block.svg";
-  default:
-    return "";
+    case "Telegram":
+      return `${ICON_BASE}/telegram.svg`;
+    case "X.com":
+      // clash-verge-rev 官方仅有旧蓝鸟 twitter.svg，改用纯黑 X 标（若用深色主题可换 Qure 银灰版: ${CDN_PREFIX}/Koolson/Qure@master/IconSet/Color/X.png）
+      return `${CDN_PREFIX}/shindgewongxj/WHATSINStash@main/icon/x.png`;
+    case "YouTube":
+      return `${ICON_BASE}/youtube.svg`;
+    case "ChatGPT":
+      return `${ICON_BASE}/chatgpt.svg`;
+    case "Claude":
+      return `${ICON_BASE}/claude.svg`;
+    case "Github":
+      // clash-verge-rev 官方 github.svg 为无填色纯黑路径，暗色模式不可见，此处改用彩色版 PNG
+      return `${CDN_PREFIX}/Koolson/Qure@master/IconSet/Color/GitHub.png`;
+    case "Apple":
+      return `${ICON_BASE}/apple.svg`;
+    case "Google":
+      return `${ICON_BASE}/google.svg`;
+    case "Microsoft":
+      return `${ICON_BASE}/microsoft.svg`;
+    case "OneDrive":
+      return `${ICON_BASE}/onedrive.svg`;
+    case "漏网之鱼":
+      return `${ICON_BASE}/fish.svg`;
+    case "广告拦截":
+      return `${ICON_BASE}/block.svg`;
+    default:
+      return "";
   }
-};
+}
 
-//英国名称特例    
+// 国家/地区缩写转国旗 Emoji 特例映射
 const CODE_ALIAS = {
-  UK: "GB",   // 英国
-  // EU: "EU", // 没有 EU 国旗，别映射
-  // 你还有其他自定义两字母也可在此列
+  UK: "GB",
 };
 
-//缩写转国旗
-function codeToFlag (cc) {
+function codeToFlag(cc) {
   const code = (CODE_ALIAS[cc] || cc).toUpperCase();
   return [...code]
-  .map(ch => String.fromCodePoint(ch.charCodeAt(0) + 0x1f1e6 - 0x41))
-  .join("");
-};
+    .map((ch) => String.fromCodePoint(ch.charCodeAt(0) + 0x1f1e6 - 0x41))
+    .join("");
+}
 
-//重写策略组
-function overwriteProxyGroups(params) {
-  const allProxies = params["proxies"].map((e) => e.name);
-	
-  const keywordsToFilter = ["流量", "订阅", "到期", "重置", "过滤", "官网", "建议"];
-  const filterRegex = new RegExp(keywordsToFilter.join('|'));	
- 
-  const allProxiesfilter = (allProxies ?? [])
-  .filter(proxyName => !filterRegex.test(proxyName));
+// 重写策略组
+function overwriteProxyGroups(params, rawProxies, proxyProviders) {
+  const allProxyNames = rawProxies.map((e) => e.name);
+  const useProvidersOnly = allProxyNames.length === 0 && proxyProviders.length > 0;
 
-  const availableCountryCodes = new Set();
+  // 过滤机场信息提示类节点（流量/到期/官网等），统一用于所有分组与测速
+  const keywordsToFilter = [
+    "流量",
+    "订阅",
+    "到期",
+    "重置",
+    "过滤",
+    "官网",
+    "建议",
+    "剩余",
+    "套餐",
+    "过期",
+    "网址",
+    "维护",
+  ];
+  const filterRegex = new RegExp(keywordsToFilter.join("|"));
+
+  const validProxies = allProxyNames.filter((name) => !filterRegex.test(name));
+  const fallbackProxies = validProxies.length > 0 ? validProxies : allProxyNames.length > 0 ? allProxyNames : ["DIRECT"];
+
+  // 单桶互斥归类：按 countryRegions 顺序首次命中即归桶，不重复、不混入信息提示节点
+  const regionProxiesMap = new Map();
   const otherProxies = [];
-  for (const proxy of params["proxies"]) {
-    let bestMatch = null;
-    let longestMatchLength = 0;
 
+  for (const name of validProxies) {
+    let matchedCode = null;
     for (const region of countryRegions) {
-      const match = proxy.name.match(region.regex);
-      if (match) {
-        if (match[0].length > longestMatchLength) {
-          longestMatchLength = match[0].length;
-          bestMatch = region.code;
-        }
+      if (region.regex.test(name)) {
+        matchedCode = region.code;
+        break;
       }
     }
-
-    if (bestMatch) {
-      availableCountryCodes.add(bestMatch);
+    if (matchedCode) {
+      if (!regionProxiesMap.has(matchedCode)) {
+        regionProxiesMap.set(matchedCode, []);
+      }
+      regionProxiesMap.get(matchedCode).push(name);
     } else {
-      otherProxies.push(proxy.name);
+      otherProxies.push(name);
     }
   }
 
-  //强制带上CN组
-  //availableCountryCodes.add("CN");
+  const matchedRegions = countryRegions.filter((region) => regionProxiesMap.has(region.code));
 
-  const autoProxyGroupRegexs = countryRegions
-    .filter(region => availableCountryCodes.has(region.code))
-    .map(region => ({
-      name: ` AUTO - ${codeToFlag(region.code)} ${region.code}`,
-      regex: region.regex,
-    }));
+  // 各地区自动测速组（附上对应国旗图标，去掉多余前导空格，启用 lazy）
+  const autoProxyGroups = matchedRegions.map((region) => ({
+    ...groupBaseOption,
+    name: `AUTO - ${codeToFlag(region.code)} ${region.code}`,
+    type: "url-test",
+    tolerance: 50,
+    icon: region.icon,
+    proxies: regionProxiesMap.get(region.code),
+    hidden: true,
+  }));
 
-  const autoProxyGroups = autoProxyGroupRegexs
-    .map((item) => ({
-      name: item.name,
-      type: "url-test",
-      url: "http://www.gstatic.com/generate_204",
-      interval: 300,
-      tolerance: 50,
-      proxies: getProxiesByRegex(params, item.regex),
-      hidden: true,
-    }))
-    .filter((item) => item.proxies.length > 0);
-
-  const manualProxyGroupsConfig = countryRegions
-    .filter(region => availableCountryCodes.has(region.code))
-    .map(region => ({
-      name: `${codeToFlag(region.code)} ${region.code} - 手动选择`,
-      type: "select",
-      proxies: getManualProxiesByRegex(params, region.regex),
-      icon: region.icon,
-      hidden: true,
-    })).filter(item => item.proxies.length > 0);
-
-  let otherManualProxyGroup = null;
   let otherAutoProxyGroup = null;
-
   if (otherProxies.length > 0) {
-    otherManualProxyGroup = {
-      name: "其它 - 手动选择",
-      type: "select",
-      proxies: otherProxies,
-      icon: "https://www.clashverge.dev/assets/icons/guard.svg",
-      hidden: true,
-    };
-
     otherAutoProxyGroup = {
+      ...groupBaseOption,
       name: "其它 - 自动选择",
       type: "url-test",
-      url: "http://www.gstatic.com/generate_204",
-      interval: 300,
       tolerance: 50,
+      icon: `${ICON_BASE}/guard.svg`,
       proxies: otherProxies,
       hidden: true,
     };
   }
-  const app_groups = ["Telegram",  "YouTube",  "ChatGPT",  "Claude",  "Google",  "X.com", "Github", "Ai-Wave", "Microsoft",  "OneDrive",  "Apple",];
-  
-  const proxyName = "Proxy";
+
+  const appGroups = [
+    "Telegram",
+    "YouTube",
+    "ChatGPT",
+    "Claude",
+    "Google",
+    "X.com",
+    "Github",
+    "Microsoft",
+    "OneDrive",
+    "Apple",
+  ];
+
+  // 兼容纯 proxy-providers 订阅（无内联 proxies 时改用 use 字段挂载）
+  const baseNodeBinding = useProvidersOnly
+    ? { use: proxyProviders, "exclude-filter": keywordsToFilter.join("|") }
+    : { proxies: fallbackProxies };
 
   const groups = [
     {
-      name: proxyName,
+      name: PROXY_NAME,
       type: "select",
-      url: "http://www.gstatic.com/generate_204",
-      icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/adjust.svg",
+      url: DEFAULT_TEST_URL,
+      icon: `${ICON_BASE}/adjust.svg`,
       proxies: ["自动选择", "手动选择", "负载均衡 (散列)", "负载均衡 (轮询)", "DIRECT"],
     },
 
     {
       name: "手动选择",
       type: "select",
-      icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/link.svg",
-      proxies: allProxies.length > 0 ? allProxies : ["DIRECT"],
+      icon: `${ICON_BASE}/link.svg`,
+      ...baseNodeBinding,
     },
 
     {
       name: "自动选择",
       type: "select",
-      icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/speed.svg",
-      proxies: ["ALL - AUTO", ...autoProxyGroups
-        .filter(group => !app_groups.includes(group.name))
-        .map(group => group.name), otherAutoProxyGroup ? otherAutoProxyGroup.name : null].filter(Boolean),
+      icon: `${ICON_BASE}/speed.svg`,
+      proxies: [
+        "ALL - AUTO",
+        ...autoProxyGroups.map((group) => group.name),
+        otherAutoProxyGroup ? otherAutoProxyGroup.name : null,
+      ].filter(Boolean),
     },
 
     {
+      ...groupBaseOption,
       name: "负载均衡 (散列)",
       type: "load-balance",
-      url: "http://www.gstatic.com/generate_204",
-      icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/balance.svg",
-      interval: 300,
-      "max-failed-times": 3,
+      icon: `${ICON_BASE}/balance.svg`,
       strategy: "consistent-hashing",
-      lazy: true,
-      proxies: allProxiesfilter.length > 0 ? allProxiesfilter : ["DIRECT"],
+      ...baseNodeBinding,
       hidden: true,
     },
 
     {
+      ...groupBaseOption,
       name: "负载均衡 (轮询)",
       type: "load-balance",
-      url: "http://www.gstatic.com/generate_204",
-      icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/merry_go.svg",
-      interval: 300,
-      "max-failed-times": 3,
+      icon: `${ICON_BASE}/merry_go.svg`,
       strategy: "round-robin",
-      lazy: true,
-      proxies: allProxiesfilter.length > 0 ? allProxiesfilter : ["DIRECT"],
+      ...baseNodeBinding,
       hidden: true,
     },
 
     {
+      ...groupBaseOption,
       name: "ALL - AUTO",
       type: "url-test",
-      url: "http://www.gstatic.com/generate_204",
-      interval: 300,
       tolerance: 50,
-      proxies: allProxiesfilter.length > 0 ? allProxiesfilter : ["DIRECT"],
+      icon: `${ICON_BASE}/speed.svg`,
+      ...baseNodeBinding,
       hidden: true,
     },
 
-    ...app_groups.map(groupName => ({
+    ...appGroups.map((groupName) => ({
       name: groupName,
       type: "select",
       url: getTestUrlForGroup(groupName),
       icon: getIconForGroup(groupName),
+      ...(useProvidersOnly ? { use: proxyProviders, "exclude-filter": keywordsToFilter.join("|") } : {}),
       proxies: [
-        proxyName,
+        PROXY_NAME,
         "DIRECT",
-        `ALL - AUTO - ${groupName}`, 
-        ...countryRegions
-          .filter(region => availableCountryCodes.has(region.code))
-          .flatMap(region => [
-            ` AUTO - ${codeToFlag(region.code)} ${region.code} - ${groupName}`
-            //`${codeToFlag(region.code)} ${region.code} - 手动选择`,
-          ]),
-        //otherAutoProxyGroup ? `${otherAutoProxyGroup.name} - ${groupName}` : null,
-	...(allProxiesfilter ?? []),
-      ].filter(Boolean),
+        `ALL - AUTO - ${groupName}`,
+        ...matchedRegions.map((region) => `AUTO - ${codeToFlag(region.code)} ${region.code} - ${groupName}`),
+        ...(useProvidersOnly ? [] : validProxies),
+      ],
     })),
 
     {
       name: "漏网之鱼",
       type: "select",
-      proxies: [proxyName, "DIRECT"],
-      icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/fish.svg",
-      //hidden: true,
+      proxies: [PROXY_NAME, "DIRECT"],
+      icon: getIconForGroup("漏网之鱼"),
     },
 
     {
       name: "广告拦截",
       type: "select",
-      proxies: ["REJECT", "DIRECT", proxyName],
-      icon: "https://fastly.jsdelivr.net/gh/clash-verge-rev/clash-verge-rev.github.io@main/docs/assets/icons/block.svg",
-      //hidden: true,
+      proxies: ["REJECT", "DIRECT", PROXY_NAME],
+      icon: getIconForGroup("广告拦截"),
     },
   ];
 
-  const websiteSpecificAutoGroups = app_groups.flatMap(groupName => {
+  // 各应用专属隐藏测速组（均启用 lazy: true 与轻量测速端点）
+  const websiteSpecificAutoGroups = appGroups.flatMap((groupName) => {
+    const testUrl = getTestUrlForGroup(groupName);
     return [
       {
+        ...groupBaseOption,
         name: `ALL - AUTO - ${groupName}`,
         type: "url-test",
-        url: getTestUrlForGroup(groupName), 
-        interval: 300,
+        url: testUrl,
         tolerance: 50,
-        proxies: allProxiesfilter.length > 0 ? allProxiesfilter : ["DIRECT"],
+        ...baseNodeBinding,
         hidden: true,
       },
-      ...autoProxyGroupRegexs.map(item => ({
-        name: `${item.name} - ${groupName}`,
+      ...matchedRegions.map((region) => ({
+        ...groupBaseOption,
+        name: `AUTO - ${codeToFlag(region.code)} ${region.code} - ${groupName}`,
         type: "url-test",
-        url: getTestUrlForGroup(groupName),
-        interval: 300,
+        url: testUrl,
         tolerance: 50,
-        proxies: getProxiesByRegex(params, item.regex),
+        icon: region.icon,
+        proxies: regionProxiesMap.get(region.code),
         hidden: true,
-      })).filter(item => item.proxies.length > 0),
-      ...(otherAutoProxyGroup ? [{
-        name: `${otherAutoProxyGroup.name} - ${groupName}`,
-        type: "url-test",
-        url: getTestUrlForGroup(groupName), 
-        interval: 300,
-        tolerance: 50,
-        proxies: otherProxies,
-        hidden: true,
-      }] : []),
+      })),
     ];
   });
-
 
   if (otherAutoProxyGroup) {
     autoProxyGroups.push(otherAutoProxyGroup);
   }
 
   groups.push(...autoProxyGroups);
-  groups.push(...manualProxyGroupsConfig);
-  if (otherManualProxyGroup) {
-    groups.push(otherManualProxyGroup);
-  }
-  groups.push(...websiteSpecificAutoGroups); 
+  groups.push(...websiteSpecificAutoGroups);
   params["proxy-groups"] = groups;
 }
-
-function getProxiesByRegex(params, regex) {
-	const matchedProxies = params.proxies.filter((e) => regex.test(e.name)).map((e) => e.name);
-	return matchedProxies.length > 0 ? matchedProxies : ["手动选择"];
-}
-
-function getManualProxiesByRegex(params, regex) {
-	const matchedProxies = params.proxies.filter((e) => regex.test(e.name)).map((e) => e.name);
-	return regex.test("CN") 
-	? ["DIRECT", ...matchedProxies]
-	: matchedProxies.length > 0 
-	? matchedProxies 
-	: ["DIRECT", "手动选择", proxyName];
-}
-
-
-
-
-
-
-
-
-
-
