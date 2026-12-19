@@ -1,7 +1,7 @@
 // 参考 Verge Rev 示例 Script 配置
 //
 // 适用客户端: Clash Verge Rev (≥ 1.7.2) / Mihomo Party (≥ 1.5.10) / FlClash (≥ 0.8.6)
-// 最后更新时间: 2026-12-14
+// 最后更新时间: 2026-12-19
 
 // 统一资源加速前缀（如某镜像波动，仅修改此处即可全局切换）
 // 备选 CDN: "https://jsd.onmicrosoft.cn/gh" | "https://fastly.jsdelivr.net/gh"
@@ -49,7 +49,7 @@ function main(config) {
   config["find-process-mode"] = "strict";
   config["global-client-fingerprint"] = "chrome";
 
-  // 覆盖 DNS 配置（国内 DoH + 纯 IP 海外 DoH Fallback，防止污染与循环解析）
+  // 覆盖 DNS 配置（国内直连阿里 DoH + 经代理的海外 DoH Fallback，防止污染、循环解析与直连 1.1.1.1/8.8.8.8 超时）
   config["dns"] = {
     enable: true,
     listen: "0.0.0.0:1053",
@@ -65,11 +65,18 @@ function main(config) {
       "+.msftncsi.com",
       "time.*.com",
       "ntp.*.com",
+      "+.tailscale.com",
+      "+.tailscale.io",
     ],
-    "default-nameserver": ["223.5.5.5", "119.29.29.29"],
-    nameserver: ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"],
-    "proxy-server-nameserver": ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"],
-    fallback: ["https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"],
+    "default-nameserver": ["223.5.5.5", "223.6.6.6", "119.29.29.29"],
+    "proxy-server-nameserver": ["https://223.5.5.5/dns-query", "https://223.6.6.6/dns-query"],
+    "direct-nameserver": ["https://223.5.5.5/dns-query", "https://223.6.6.6/dns-query"],
+    "direct-nameserver-follow-policy": false,
+    nameserver: ["https://223.5.5.5/dns-query", "https://223.6.6.6/dns-query"],
+    fallback: [
+      `https://1.1.1.1/dns-query#${PROXY_NAME}`,
+      `https://8.8.8.8/dns-query#${PROXY_NAME}`,
+    ],
     "fallback-filter": {
       geoip: true,
       "geoip-code": "CN",
@@ -120,6 +127,9 @@ function main(config) {
   const customRules = [
     //"DOMAIN-SUFFIX,bitbrowser.cn,漏网之鱼",
     //"DOMAIN-SUFFIX,bitbrowser.com,漏网之鱼",
+    "DOMAIN-SUFFIX,tailscale.com,DIRECT",
+    "DOMAIN-SUFFIX,tailscale.io,DIRECT",
+    "IP-CIDR,100.64.0.0/10,DIRECT,no-resolve",
     "IP-CIDR,183.230.113.152/32,REJECT,no-resolve",
     `IP-CIDR,1.12.12.12/32,${PROXY_NAME},no-resolve`,
   ];
